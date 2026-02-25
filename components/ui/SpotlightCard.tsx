@@ -16,7 +16,7 @@ export function SpotlightCard({
     children,
     className = "",
     spotlightColor = "rgba(255, 123, 0, 0.15)",
-    tiltIntensity = 15,
+    tiltIntensity = 20,
     showTilt = true,
 }: SpotlightCardProps) {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -62,7 +62,7 @@ export function SpotlightCard({
 
     return (
         <div
-            className="perspective-1000"
+            className="perspective-1000 preserve-3d"
             onMouseMove={handleMouseMove}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={handleMouseLeave}
@@ -73,6 +73,7 @@ export function SpotlightCard({
                 style={{
                     rotateX: showTilt ? rotateX : 0,
                     rotateY: showTilt ? rotateY : 0,
+                    transformStyle: "preserve-3d",
                 }}
             >
                 {/* Spotlight/Glare Effect */}
@@ -86,8 +87,8 @@ export function SpotlightCard({
                     }}
                 />
 
-                {/* Content with subtle parallax lift */}
-                <div className={`relative z-10 translate-z-10 ${showTilt ? "preserve-3d" : ""}`}>
+                {/* Depth Layers wrapper */}
+                <div className={`relative z-10 ${showTilt ? "preserve-3d" : ""}`}>
                     {children}
                 </div>
             </motion.div>

@@ -1,5 +1,5 @@
 import { cronJobs } from "convex/server";
-import { api } from "./_generated/api";
+import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 
 // Generate daily plans for all users at midnight UTC
@@ -74,7 +74,7 @@ const crons = cronJobs();
 crons.daily(
     "generate-daily-plans",
     { hourUTC: 0, minuteUTC: 0 },
-    api.crons.generateAllDailyPlans
+    internal.crons.generateAllDailyPlans
 );
 
 export default crons;

@@ -1,4 +1,10 @@
 import { SignIn } from "@clerk/nextjs";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+    title: "Sign In — CodeNexus",
+    description: "Sign in to your CodeNexus account to access your unified coding dashboard.",
+};
 
 export default function SignInPage() {
     return (

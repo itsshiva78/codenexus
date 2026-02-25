@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useScroll, useVelocity, useSpring, useTransform, useMotionValue } from "framer-motion";
 import { UserButton } from "@clerk/nextjs";
 import {
     LayoutDashboard,
@@ -18,6 +18,8 @@ import {
     ChevronRight,
 } from "lucide-react";
 import { FloatingNav } from "@/components/ui/FloatingNav";
+import { AuthSync } from "@/components/auth/AuthSync";
+import { Scene3D } from "@/components/ui/Scene3D";
 
 const navItems = [
     { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
@@ -102,8 +104,44 @@ export default function DashboardLayout({
         </div>
     );
 
+    const { scrollY } = useScroll();
+    const scrollVelocity = useVelocity(scrollY);
+    const smoothVelocity = useSpring(scrollVelocity, {
+        stiffness: 100,
+        damping: 30
+    });
+
+    // Skew based on scroll speed
+    const skewX = useTransform(smoothVelocity, [-2000, 2000], [-2, 2]);
+    const rotateY = useTransform(smoothVelocity, [-2000, 2000], [1, -1]);
+
+    // Mouse tracking for subtle stage tilt
+    const mouseX = useMotionValue(0.5);
+    const mouseY = useMotionValue(0.5);
+    const springMouseX = useSpring(mouseX, { stiffness: 50, damping: 20 });
+    const springMouseY = useSpring(mouseY, { stiffness: 50, damping: 20 });
+
+    const stageRotateY = useTransform(springMouseX, [0, 1], [-2, 2]);
+    const stageRotateX = useTransform(springMouseY, [0, 1], [2, -2]);
+
+    const handleMouseMove = (e: React.MouseEvent) => {
+        const x = e.clientX / window.innerWidth;
+        const y = e.clientY / window.innerHeight;
+        mouseX.set(x);
+        mouseY.set(y);
+    };
+
     return (
-        <div className="min-h-screen bg-black flex">
+        <div
+            className="min-h-screen bg-black flex perspective-2000 overflow-hidden"
+            onMouseMove={handleMouseMove}
+        >
+            {/* 3D Atmosphere */}
+            <Scene3D />
+
+            {/* Identity Sync */}
+            <AuthSync />
+
             {/* Desktop Sidebar */}
             <aside className="hidden lg:flex flex-col w-56 flex-shrink-0 border-r border-white/5 bg-[#050505]">
                 <Sidebar />
@@ -156,8 +194,20 @@ export default function DashboardLayout({
                     </div>
                 </header>
 
-                {/* Page */}
-                <main className="flex-1 overflow-y-auto p-4 lg:p-6">{children}</main>
+                {/* Page with Lateral 3D Logic */}
+                <motion.main
+                    className="flex-1 overflow-y-auto p-4 lg:p-6 preserve-3d"
+                    style={{
+                        skewX,
+                        rotateY: stageRotateY,
+                        rotateX: stageRotateX,
+                        transformStyle: "preserve-3d",
+                    }}
+                >
+                    <div className="max-w-7xl mx-auto h-full">
+                        {children}
+                    </div>
+                </motion.main>
 
                 {/* Premium Floating Nav */}
                 <FloatingNav />

@@ -42,8 +42,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${orbitron.variable} ${roboto.variable}`}>
-      <body className="bg-black text-white antialiased">
+    <html lang="en" className={`${orbitron.variable} ${roboto.variable}`} suppressHydrationWarning>
+      <body className="bg-black text-white antialiased" suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>
     </html>

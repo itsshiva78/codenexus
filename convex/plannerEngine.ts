@@ -47,8 +47,8 @@ function getDefaultProblem(topic: string, type: "weak" | "revision") {
 
 // Generate today's practice plan
 export const generateDailyPlan = mutation({
-    args: {},
-    handler: async (ctx) => {
+    args: { force: v.optional(v.boolean()) },
+    handler: async (ctx, args) => {
         const identity = await ctx.auth.getUserIdentity();
         if (!identity) throw new Error("Not authenticated");
 
@@ -68,7 +68,14 @@ export const generateDailyPlan = mutation({
             )
             .unique();
 
-        if (existing) return existing._id;
+        if (existing) {
+            if (args.force) {
+                // Delete existing plan to allow re-generation
+                await ctx.db.delete(existing._id);
+            } else {
+                return existing._id;
+            }
+        }
 
         // Get topic scores for weak + neglected
         const allScores = await ctx.db

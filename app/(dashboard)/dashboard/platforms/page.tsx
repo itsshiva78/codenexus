@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { RollingNumber } from "@/components/ui/RollingNumber";
-import { Globe, RefreshCw, Trash2, Plus, Check, Loader2, ExternalLink } from "lucide-react";
+import { PlatformCardSkeleton } from "@/components/ui/Skeleton";
+import { Globe, RefreshCw, Trash2, Plus, Check, Loader2, ExternalLink, AlertTriangle } from "lucide-react";
+import { toast } from "sonner";
 
 const PLATFORMS = [
     { id: "leetcode", label: "LeetCode", color: "#FFA116", url: "https://leetcode.com/u/" },
@@ -28,6 +30,11 @@ export default function PlatformsPage() {
     const [syncing, setSyncing] = useState<string | null>(null);
     const [removing, setRemoving] = useState<string | null>(null);
     const [success, setSuccess] = useState<string | null>(null);
+    const [mounted, setMounted] = useState(false);
+
+    useEffect(() => {
+        setMounted(true);
+    }, []);
 
     const connectedMap = new Map(profiles?.map((p) => [p.platform, p]) ?? []);
 
@@ -40,6 +47,9 @@ export default function PlatformsPage() {
             setInputs((prev) => ({ ...prev, [platformId]: "" }));
             setSuccess(platformId);
             setTimeout(() => setSuccess(null), 2000);
+            toast.success(`${platformId} connected!`, { description: `@${username} saved successfully.` });
+        } catch {
+            toast.error("Failed to save username", { description: "Please try again." });
         } finally {
             setSaving(null);
         }
@@ -47,8 +57,12 @@ export default function PlatformsPage() {
 
     const handleSync = async (platformId: PlatformId, username: string) => {
         setSyncing(platformId);
+        toast.loading(`Syncing ${platformId}…`, { id: `sync-${platformId}` });
         try {
             await syncData({ platform: platformId, username });
+            toast.success(`${platformId} synced!`, { id: `sync-${platformId}`, description: "Stats updated." });
+        } catch {
+            toast.error(`Sync failed`, { id: `sync-${platformId}`, description: "Could not fetch stats. Try again." });
         } finally {
             setSyncing(null);
         }
@@ -58,10 +72,27 @@ export default function PlatformsPage() {
         setRemoving(platformId);
         try {
             await removeProfile({ platform: platformId });
+            toast.success(`${platformId} disconnected.`);
+        } catch {
+            toast.error("Failed to remove platform.");
         } finally {
             setRemoving(null);
         }
     };
+
+    if (profiles === undefined) {
+        return (
+            <div className="max-w-4xl mx-auto space-y-6">
+                <div>
+                    <div className="h-7 w-32 bg-white/5 animate-pulse rounded-lg" />
+                    <div className="h-4 w-56 bg-white/5 animate-pulse rounded mt-2" />
+                </div>
+                <div className="grid md:grid-cols-2 gap-4">
+                    {[0, 1, 2, 3].map(i => <PlatformCardSkeleton key={i} />)}
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="max-w-4xl mx-auto space-y-6">
@@ -132,9 +163,15 @@ export default function PlatformsPage() {
                                                 <div>
                                                     <p className="text-white font-semibold">{platform.label}</p>
                                                     {connected && (
-                                                        <div className="flex items-center gap-1 text-xs text-green-400">
-                                                            <Check size={10} /> Connected
-                                                        </div>
+                                                        connected.syncStatus === "failed" ? (
+                                                            <div className="flex items-center gap-1 text-xs text-amber-400">
+                                                                <AlertTriangle size={10} /> Sync failed
+                                                            </div>
+                                                        ) : (
+                                                            <div className="flex items-center gap-1 text-xs text-green-400">
+                                                                <Check size={10} /> Connected
+                                                            </div>
+                                                        )
                                                     )}
                                                 </div>
                                             </div>
@@ -153,35 +190,51 @@ export default function PlatformsPage() {
                                         {/* Connected view */}
                                         {connected ? (
                                             <div>
-                                                {/* Stats */}
-                                                <div className="grid grid-cols-3 gap-2 mb-4">
+                                                {/* Stats grid */}
+                                                <div className="grid grid-cols-3 gap-2 mb-3">
                                                     <div className="text-center p-2 rounded-lg" style={{ background: "rgba(255,255,255,0.04)" }}>
                                                         <p className="text-white font-black text-lg">
                                                             <RollingNumber value={connected.stats.totalSolved} />
                                                         </p>
-                                                        <p className="text-white/40 text-xs">Solved</p>
+                                                        <p className="text-white/40 text-[10px] uppercase tracking-wider">Solved</p>
                                                     </div>
-                                                    {connected.stats.rating && (
+                                                    {connected.stats.rating !== undefined && (
                                                         <div className="text-center p-2 rounded-lg" style={{ background: "rgba(255,255,255,0.04)" }}>
                                                             <p className="text-white font-black text-lg">
                                                                 <RollingNumber value={connected.stats.rating} />
                                                             </p>
-                                                            <p className="text-white/40 text-xs">Rating</p>
+                                                            <p className="text-white/40 text-[10px] uppercase tracking-wider">Rating</p>
                                                         </div>
                                                     )}
-                                                    {connected.stats.streak && (
+                                                    {(connected.stats.streak !== undefined || connected.stats.ranking !== undefined) && (
                                                         <div className="text-center p-2 rounded-lg" style={{ background: "rgba(255,255,255,0.04)" }}>
                                                             <p className="text-white font-black text-lg">
-                                                                <RollingNumber value={connected.stats.streak} />d
+                                                                <RollingNumber value={connected.stats.streak ?? connected.stats.ranking ?? 0} />
                                                             </p>
-                                                            <p className="text-white/40 text-xs">Streak</p>
+                                                            <p className="text-white/40 text-[10px] uppercase tracking-wider">
+                                                                {connected.stats.streak !== undefined ? "Streak" : "Rank"}
+                                                            </p>
                                                         </div>
+                                                    )}
+                                                </div>
+
+                                                {/* Difficulty Breakdown & Rank Label */}
+                                                <div className="flex items-center justify-between mb-4 bg-white/[0.02] p-2 rounded-xl border border-white/5">
+                                                    <div className="flex gap-3 text-[10px] font-bold">
+                                                        <span className="text-green-400">E: {connected.stats.easySolved ?? 0}</span>
+                                                        <span className="text-yellow-400">M: {connected.stats.mediumSolved ?? 0}</span>
+                                                        <span className="text-red-400">H: {connected.stats.hardSolved ?? 0}</span>
+                                                    </div>
+                                                    {connected.stats.rank && (
+                                                        <span className="text-[10px] bg-white/10 px-2 py-0.5 rounded text-white/70 capitalize">
+                                                            {connected.stats.rank}
+                                                        </span>
                                                     )}
                                                 </div>
 
                                                 {/* Username */}
                                                 <p className="text-white/40 text-xs mb-3">
-                                                    @{connected.username} · Synced {new Date(connected.lastSynced).toLocaleDateString()}
+                                                    @{connected.username} · Synced {mounted ? new Date(connected.lastSynced).toLocaleDateString() : "---"}
                                                 </p>
 
                                                 {/* Actions */}

@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Code2, Github, Twitter, Linkedin, Heart } from "lucide-react";
+import { SignedIn, SignedOut } from "@clerk/nextjs";
 
 const footerLinks = {
     Product: [
-        { label: "Dashboard", href: "/dashboard" },
-        { label: "Leaderboard", href: "#leaderboard" },
-        { label: "Features", href: "#features" },
+        { label: "Dashboard", href: "/dashboard", auth: true },
+        { label: "Leaderboard", href: "#leaderboard", auth: false },
+        { label: "Features", href: "#features", auth: false },
     ],
     Platforms: [
         { label: "LeetCode", href: "https://leetcode.com" },
@@ -64,16 +65,34 @@ export default function Footer() {
                                 {section}
                             </h4>
                             <ul className="space-y-2">
-                                {links.map((link) => (
-                                    <li key={link.label}>
-                                        <Link
-                                            href={link.href}
-                                            className="text-white/40 hover:text-orange-400 text-sm transition-colors"
-                                        >
-                                            {link.label}
-                                        </Link>
-                                    </li>
-                                ))}
+                                {links.map((link) => {
+                                    if ("auth" in link && link.auth) {
+                                        return (
+                                            <li key={link.label}>
+                                                <SignedIn>
+                                                    <Link href="/dashboard" className="text-white/40 hover:text-orange-400 text-sm transition-colors">
+                                                        {link.label}
+                                                    </Link>
+                                                </SignedIn>
+                                                <SignedOut>
+                                                    <Link href="/sign-in" className="text-white/40 hover:text-orange-400 text-sm transition-colors">
+                                                        {link.label}
+                                                    </Link>
+                                                </SignedOut>
+                                            </li>
+                                        );
+                                    }
+                                    return (
+                                        <li key={link.label}>
+                                            <Link
+                                                href={link.href}
+                                                className="text-white/40 hover:text-orange-400 text-sm transition-colors"
+                                            >
+                                                {link.label}
+                                            </Link>
+                                        </li>
+                                    );
+                                })}
                             </ul>
                         </div>
                     ))}

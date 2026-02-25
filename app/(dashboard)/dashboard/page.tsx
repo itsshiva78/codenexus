@@ -3,13 +3,14 @@
 import { motion } from "framer-motion";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     Code2, Flame, Brain, Trophy, TrendingUp,
     Globe, ArrowRight, Plus,
 } from "lucide-react";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { RollingNumber } from "@/components/ui/RollingNumber";
+import { StatCardSkeleton } from "@/components/ui/Skeleton";
 import Link from "next/link";
 import {
     RadarChart, PolarGrid, PolarAngleAxis, Radar,
@@ -33,25 +34,26 @@ function StatCard({
                 transition={{ delay }}
                 className="glass-card-hover p-5 rounded-2xl h-full relative overflow-hidden preserve-3d"
             >
-                {/* Floating Background Icon (Parallax) */}
+                {/* Floating Background Icon (Deep Parallax) */}
                 <div
-                    className="absolute -right-4 -bottom-4 opacity-[0.03] text-white rotate-12 pointer-events-none"
-                    style={{ transform: "translateZ(20px)" }}
+                    className="absolute -right-4 -bottom-4 opacity-[0.05] text-white rotate-12 pointer-events-none translate-z-10"
                 >
                     <Icon size={100} />
                 </div>
 
-                <div className="relative z-10">
-                    <Icon size={20} style={{ color }} className="mb-3" />
-                    <p className="text-3xl font-black text-white">
-                        {isNum || (typeof value === "string" && !isNaN(numericValue) && numericValue > 0) ? (
-                            <>
-                                <RollingNumber value={numericValue} />
-                                {typeof value === "string" && value.includes("d") ? "d" : ""}
-                            </>
-                        ) : value}
-                    </p>
-                    <p className="text-white/50 text-sm mt-1">{label}</p>
+                <div className="relative z-10 translate-z-30 preserve-3d">
+                    <div className="translate-z-50">
+                        <Icon size={20} style={{ color }} className="mb-3" />
+                        <p className="text-3xl font-black text-white">
+                            {isNum || (typeof value === "string" && !isNaN(numericValue) && numericValue > 0) ? (
+                                <>
+                                    <RollingNumber value={numericValue} />
+                                    {typeof value === "string" && value.includes("d") ? "d" : ""}
+                                </>
+                            ) : value}
+                        </p>
+                        <p className="text-white/50 text-sm mt-1">{label}</p>
+                    </div>
                 </div>
             </motion.div>
         </SpotlightCard>
@@ -64,20 +66,34 @@ export default function DashboardPage() {
     const topics = useQuery(api.topicEngine.getTopicScores);
     const todaysPlan = useQuery(api.plannerEngine.getTodaysPlan);
 
-    const createOrGetUser = useMutation(api.users.createOrGetUser);
     const generatePlan = useMutation(api.plannerEngine.generateDailyPlan);
     const seedTopics = useMutation(api.topicEngine.seedDemoTopicData);
+    const [mounted, setMounted] = useState(false);
 
-    // On mount: ensure user exists and seed demo data
     useEffect(() => {
-        createOrGetUser()
-            .then(() => seedTopics())
-            .then(() => {
-                if (!todaysPlan) generatePlan();
-            })
-            .catch(console.error);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        setMounted(true);
     }, []);
+
+    const checkStarted = useRef(false);
+
+    // Ensure demo data and daily plan exist
+    useEffect(() => {
+        if (topics === undefined || todaysPlan === undefined || checkStarted.current) return;
+
+        if (topics.length === 0 || todaysPlan === null) {
+            checkStarted.current = true;
+            console.log("[Dashboard] Initializing data...");
+
+            const tasks = [];
+            if (topics.length === 0) tasks.push(seedTopics({}).catch(e => console.error("Seed error:", e)));
+            if (todaysPlan === null) tasks.push(generatePlan({}).catch(e => console.error("Plan error:", e)));
+
+            Promise.all(tasks).finally(() => {
+                // Keep it true to prevent re-runs in this mount cycle
+                // unless data becomes empty again for some reason
+            });
+        }
+    }, [topics, todaysPlan, seedTopics, generatePlan]);
 
     // Compute totals
     const totalSolved = profiles?.reduce((sum, p) => sum + p.stats.totalSolved, 0) ?? 0;
@@ -109,14 +125,22 @@ export default function DashboardPage() {
                 className="flex items-center justify-between"
             >
                 <div>
-                    <h1
-                        className="text-2xl font-black text-white"
-                        style={{ fontFamily: "var(--font-orbitron)" }}
-                    >
-                        Welcome back{user?.name ? `, ${user.name.split(" ")[0]}` : ""} 👋
-                    </h1>
-                    <p className="text-white/50 text-sm mt-0.5">
-                        {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+                    {user === undefined ? (
+                        <div className="h-8 w-48 bg-white/5 animate-pulse rounded-lg" />
+                    ) : (
+                        <h1
+                            className="text-2xl font-black text-white"
+                            style={{ fontFamily: "var(--font-orbitron)" }}
+                        >
+                            Welcome back{user?.name ? `, ${user.name.split(" ")[0]}` : ""} 👋
+                        </h1>
+                    )}
+                    <p className="text-white/50 text-sm mt-0.5 min-h-[20px]">
+                        {mounted && new Date().toLocaleDateString("en-US", {
+                            weekday: "long",
+                            month: "long",
+                            day: "numeric"
+                        })}
                     </p>
                 </div>
                 <Link href="/dashboard/platforms">
@@ -133,9 +157,12 @@ export default function DashboardPage() {
 
             {/* Stat Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                {statCards.map((s, i) => (
-                    <StatCard key={s.label} {...s} delay={i * 0.08} />
-                ))}
+                {profiles === undefined
+                    ? [0, 1, 2, 3].map(i => <StatCardSkeleton key={i} />)
+                    : statCards.map((s, i) => (
+                        <StatCard key={s.label} {...s} delay={i * 0.08} />
+                    ))
+                }
             </div>
 
             {/* Middle Row */}
@@ -146,9 +173,9 @@ export default function DashboardPage() {
                         initial={{ opacity: 0, x: -20 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: 0.3 }}
-                        className="glass-card p-5 rounded-2xl h-full"
+                        className="glass-card p-5 rounded-2xl h-full preserve-3d"
                     >
-                        <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center justify-between mb-2 translate-z-30">
                             <h2 className="text-white font-bold flex items-center gap-2">
                                 <Brain size={16} className="text-purple-400" /> Skill Radar
                             </h2>
@@ -156,31 +183,37 @@ export default function DashboardPage() {
                                 View all <ArrowRight size={12} />
                             </Link>
                         </div>
-                        {radarData.length > 0 ? (
-                            <ResponsiveContainer width="100%" height={220}>
-                                <RadarChart data={radarData}>
-                                    <PolarGrid stroke="rgba(255,255,255,0.06)" />
-                                    <PolarAngleAxis dataKey="topic" tick={{ fill: "rgba(255,255,255,0.4)", fontSize: 10 }} />
-                                    <Radar dataKey="score" stroke="#ff7b00" fill="#ff7b00" fillOpacity={0.15} strokeWidth={2} />
-                                </RadarChart>
-                            </ResponsiveContainer>
-                        ) : (
-                            <div className="h-[220px] flex items-center justify-center text-white/30 text-sm">
-                                Connect platforms to see your skill radar
-                            </div>
-                        )}
+                        <div className="min-h-[220px] translate-z-50 preserve-3d">
+                            {radarData.length > 0 ? (
+                                <ResponsiveContainer width="100%" height={220}>
+                                    <RadarChart data={radarData}>
+                                        <PolarGrid stroke="rgba(255,255,255,0.06)" />
+                                        <PolarAngleAxis dataKey="topic" tick={{ fill: "rgba(255,255,255,0.4)", fontSize: 10 }} />
+                                        <Radar dataKey="score" stroke="#ff7b00" fill="#ff7b00" fillOpacity={0.15} strokeWidth={2} />
+                                    </RadarChart>
+                                </ResponsiveContainer>
+                            ) : topics === undefined ? (
+                                <div className="h-[220px] flex items-center justify-center">
+                                    <div className="w-32 h-32 rounded-full border-4 border-white/5 border-t-orange-500/20 animate-spin" />
+                                </div>
+                            ) : (
+                                <div className="h-[220px] flex items-center justify-center text-white/30 text-sm">
+                                    Connect platforms to see your skill radar
+                                </div>
+                            )}
+                        </div>
                     </motion.div>
                 </SpotlightCard>
 
                 {/* Today's Plan */}
-                <SpotlightCard className="rounded-2xl">
+                <SpotlightCard className="rounded-2xl shadow-orange-500/5">
                     <motion.div
                         initial={{ opacity: 0, x: 20 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: 0.3 }}
-                        className="glass-card p-5 rounded-2xl flex flex-col h-full"
+                        className="glass-card p-5 rounded-2xl flex flex-col h-full preserve-3d"
                     >
-                        <div className="flex items-center justify-between mb-4">
+                        <div className="flex items-center justify-between mb-4 translate-z-20">
                             <h2 className="text-white font-bold flex items-center gap-2">
                                 <Trophy size={16} className="text-orange-400" /> Today&apos;s Plan
                             </h2>
@@ -190,9 +223,9 @@ export default function DashboardPage() {
                         </div>
 
                         {todaysPlan ? (
-                            <>
+                            <div className="flex-1 preserve-3d">
                                 {/* Progress */}
-                                <div className="flex items-center gap-2 mb-4 text-sm">
+                                <div className="flex items-center gap-2 mb-4 text-sm translate-z-10">
                                     <div className="progress-bar flex-1">
                                         <div
                                             className="progress-bar-fill"
@@ -202,11 +235,11 @@ export default function DashboardPage() {
                                     <span className="text-white/50 text-xs whitespace-nowrap">{todayTasksDone}/{todayTasksTotal}</span>
                                 </div>
 
-                                <div className="space-y-3 flex-1">
+                                <div className="space-y-3 flex-1 translate-z-30 preserve-3d">
                                     {todaysPlan.tasks.map((task, i) => (
                                         <div
                                             key={i}
-                                            className="flex items-start gap-2 p-3 rounded-xl"
+                                            className="flex items-start gap-2 p-3 rounded-xl transition-transform hover:translate-x-1"
                                             style={{ background: "rgba(255,255,255,0.03)", opacity: task.completed ? 0.5 : 1 }}
                                         >
                                             <div
@@ -222,17 +255,20 @@ export default function DashboardPage() {
                                         </div>
                                     ))}
                                 </div>
-                            </>
+                            </div>
                         ) : (
-                            <div className="flex-1 flex flex-col items-center justify-center text-center gap-3">
+                            <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 translate-z-50">
                                 <TrendingUp size={32} className="text-orange-400/40" />
                                 <p className="text-white/40 text-sm">No plan yet</p>
-                                <button
-                                    onClick={() => generatePlan()}
-                                    className="btn-primary text-xs py-2 px-4"
+                                <motion.button
+                                    onClick={() => generatePlan({ force: true })}
+                                    whileHover={{ scale: 1.06 }}
+                                    whileTap={{ scale: 0.94 }}
+                                    transition={{ type: "spring", stiffness: 400, damping: 20 }}
+                                    className="btn-primary text-xs py-2 px-4 inline-flex items-center gap-1.5 cursor-pointer"
                                 >
                                     Generate Plan
-                                </button>
+                                </motion.button>
                             </div>
                         )}
                     </motion.div>

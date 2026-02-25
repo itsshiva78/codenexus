@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { RadarChart, PolarGrid, PolarAngleAxis, Radar, ResponsiveContainer } from "recharts";
@@ -17,6 +18,11 @@ const statusConfig = {
 export default function TopicsPage() {
     const topics = useQuery(api.topicEngine.getTopicScores);
     const seedTopics = useMutation(api.topicEngine.seedDemoTopicData);
+    const [mounted, setMounted] = useState(false);
+
+    useEffect(() => {
+        setMounted(true);
+    }, []);
 
     const radarData = (topics ?? [])
         .slice(0, 8)
@@ -106,10 +112,10 @@ export default function TopicsPage() {
                         topics.map((topic, i) => {
                             const label = topic.strengthScore >= 80 ? "strong"
                                 : topic.strengthScore >= 40 ? "moderate"
-                                    : Date.now() - topic.lastPracticed > 14 * 24 * 60 * 60 * 1000 ? "neglected"
+                                    : (mounted && Date.now() - topic.lastPracticed > 14 * 24 * 60 * 60 * 1000) ? "neglected"
                                         : "weak";
                             const cfg = statusConfig[label];
-                            const daysAgo = Math.floor((Date.now() - topic.lastPracticed) / (1000 * 60 * 60 * 24));
+                            const daysAgo = mounted ? Math.floor((Date.now() - topic.lastPracticed) / (1000 * 60 * 60 * 24)) : 0;
                             return (
                                 <SpotlightCard
                                     key={topic._id}
@@ -125,7 +131,7 @@ export default function TopicsPage() {
                                         <div className="flex items-center justify-between mb-2">
                                             <div className="flex items-center gap-3">
                                                 <span className="topic-tag">{topic.topic}</span>
-                                                {daysAgo > 0 && (
+                                                {mounted && daysAgo > 0 && (
                                                     <span className="text-xs text-white/30 flex items-center gap-1">
                                                         <Flame size={10} /> {daysAgo}d ago
                                                     </span>

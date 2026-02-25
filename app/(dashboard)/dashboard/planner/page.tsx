@@ -4,7 +4,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { CheckCircle, Circle, ExternalLink, RefreshCw, Calendar, Target } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Id } from "@/convex/_generated/dataModel";
+import { toast } from "sonner";
 
 const diffColors: Record<string, string> = {
     easy: "#22c55e", medium: "#eab308", hard: "#ef4444",
@@ -18,14 +20,26 @@ export default function PlannerPage() {
 
     const doneCount = todaysPlan?.tasks.filter((t) => t.completed).length ?? 0;
     const total = todaysPlan?.tasks.length ?? 0;
-    const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+    const [mounted, setMounted] = useState(false);
+
+    useEffect(() => {
+        setMounted(true);
+    }, []);
 
     const handleMarkComplete = async (taskIndex: number) => {
         if (!todaysPlan) return;
+        const task = todaysPlan.tasks[taskIndex];
+        if (task.completed) return;
         await markComplete({
             planId: todaysPlan._id as Id<"dailyPlans">,
             taskIndex,
         });
+        const remaining = todaysPlan.tasks.filter((t, i) => !t.completed && i !== taskIndex).length;
+        if (remaining === 0) {
+            toast.success("🎉 All tasks done! Great work today!");
+        } else {
+            toast.success(`"${task.topic}" marked complete!`, { description: `${remaining} task${remaining > 1 ? "s" : ""} remaining.` });
+        }
     };
 
     return (
@@ -36,17 +50,36 @@ export default function PlannerPage() {
                     <h1 className="text-2xl font-black text-white" style={{ fontFamily: "var(--font-orbitron)" }}>
                         Daily Planner
                     </h1>
-                    <p className="text-white/50 text-sm mt-1 flex items-center gap-1.5">
-                        <Calendar size={13} /> {today}
+                    <p className="text-white/50 text-sm mt-1 flex items-center gap-1.5 min-h-[20px]">
+                        {mounted && (
+                            <>
+                                <Calendar size={13} />
+                                {new Date().toLocaleDateString("en-US", {
+                                    weekday: "long",
+                                    month: "long",
+                                    day: "numeric"
+                                })}
+                            </>
+                        )}
                     </p>
                 </div>
-                <button
-                    onClick={() => generatePlan()}
-                    className="btn-secondary flex items-center gap-2 text-sm"
+                <motion.button
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={async () => {
+                        toast.loading("Generating your plan…", { id: "gen-plan" });
+                        try {
+                            await generatePlan({ force: !!todaysPlan });
+                            toast.success("Plan ready!", { id: "gen-plan", description: "Your daily practice plan has been generated." });
+                        } catch {
+                            toast.error("Failed to generate plan.", { id: "gen-plan" });
+                        }
+                    }}
+                    className="btn-secondary flex items-center gap-2 text-sm cursor-pointer"
                 >
                     <RefreshCw size={14} />
                     {todaysPlan ? "Regenerate" : "Generate Plan"}
-                </button>
+                </motion.button>
             </div>
 
             {todaysPlan ? (
@@ -149,7 +182,7 @@ export default function PlannerPage() {
                     <Target size={48} className="text-orange-400/30 mx-auto mb-4" />
                     <h2 className="text-white font-bold text-xl mb-2">No plan for today</h2>
                     <p className="text-white/50 mb-6">Generate your personalized daily practice plan based on your weak topics.</p>
-                    <button onClick={() => generatePlan()} className="btn-primary">
+                    <button onClick={() => generatePlan({ force: true })} className="btn-primary">
                         Generate Today&apos;s Plan
                     </button>
                 </div>
@@ -187,8 +220,8 @@ export default function PlannerPage() {
                                     >
                                         {day.completed ? "✓" : d.getDate()}
                                     </div>
-                                    <span className="text-white/30 text-xs">
-                                        {d.toLocaleDateString("en-US", { weekday: "short" })}
+                                    <span className="text-white/30 text-xs text-center">
+                                        {mounted ? d.toLocaleDateString("en-US", { weekday: "short" }) : "---"}
                                     </span>
                                 </div>
                             );

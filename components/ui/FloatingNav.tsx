@@ -23,6 +23,9 @@ export function FloatingNav() {
     const pathname = usePathname();
     const [hovered, setHovered] = useState<string | null>(null);
 
+    // Only show inside the dashboard, not on the landing page
+    if (!pathname.startsWith("/dashboard")) return null;
+
     return (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4">
             <motion.nav

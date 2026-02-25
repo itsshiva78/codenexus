@@ -27,9 +27,12 @@ export default defineSchema({
             mediumSolved: v.optional(v.number()),
             hardSolved: v.optional(v.number()),
             rating: v.optional(v.number()),
+            ranking: v.optional(v.number()),
+            rank: v.optional(v.string()),
             streak: v.optional(v.number()),
         }),
         lastSynced: v.number(),
+        syncStatus: v.optional(v.union(v.literal("ok"), v.literal("failed"))),
     })
         .index("by_userId", ["userId"])
         .index("by_userId_platform", ["userId", "platform"]),
